@@ -1,22 +1,44 @@
-/* Önizleme kopyasına özel: şerit ve "bu bir önizleme" penceresi. */
+/* Önizleme kopyasına özel: şerit, tema seçici ve "bu bir önizleme" penceresi.
+   Renkler sitenin tema değişkenlerinden gelir (panelde değişken yoksa yedek değerler). */
 .onizleme-serit {
   position: relative;
   z-index: 60;
-  padding: 9px 16px;
-  background: #c5dd37;
-  color: #003f72;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px 22px;
+  padding: 8px 16px;
+  background: var(--highlight, #c5dd37);
+  color: var(--ink, #003f72);
   font: 600 0.875rem/1.5 "Hanken Grotesk", system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
   text-align: center;
 }
+.onizleme-serit__metin { margin: 0; }
 .onizleme-serit strong { font-weight: 800; }
 .onizleme-serit a { color: inherit; font-weight: 800; text-decoration: underline; text-underline-offset: 3px; white-space: nowrap; }
+.onizleme-serit__tema { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; font-weight: 800; }
+.onizleme-serit select {
+  margin: 0;
+  padding: 2px 10px;
+  border: 1.5px solid currentColor;
+  border-radius: 999px;
+  background-color: var(--bg, #ffffff);
+  color: var(--ink, #003f72);
+  font: inherit;
+  font-size: max(16px, 1rem); /* iPhone'da 16 pikselden küçük seçici dokununca sayfayı büyütür */
+  font-weight: 700;
+  line-height: 1.4;
+  cursor: pointer;
+}
+.onizleme-serit :focus-visible { outline: 3px solid var(--ink, #003f72); outline-offset: 2px; }
 .onizleme-uyari {
   width: min(92vw, 440px);
   padding: 26px 26px 22px;
   border: 0;
   border-radius: 20px;
   background: #ffffff;
-  color: #003f72;
+  color: var(--ink, #003f72);
   box-shadow: 0 24px 60px rgba(0, 30, 60, 0.28);
   font: 500 1rem/1.55 "Hanken Grotesk", system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
 }
@@ -28,10 +50,10 @@
   border: 0;
   border-radius: 999px;
   padding: 11px 24px;
-  background: #003f72;
+  background: var(--ink, #003f72);
   color: #ffffff;
   font: inherit;
   font-weight: 700;
   cursor: pointer;
 }
-.onizleme-uyari button:focus-visible { outline: 3px solid #c5dd37; outline-offset: 3px; }
+.onizleme-uyari button:focus-visible { outline: 3px solid var(--highlight, #c5dd37); outline-offset: 3px; }
