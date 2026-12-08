@@ -1,5 +1,6 @@
 // Önizleme kopyası: formlar gönderilmez, yerine ne olacağını anlatan bir pencere açılır.
 // Renk teması şeritteki seçiciyle ya da panelde Ayarlar > Görünüm kaydedilince bu tarayıcıda değişir.
+// Soru oyları ve canlı yayın sayacının saat yanıtı sunucu yerine bu tarayıcıda canlandırılır.
 (() => {
   const ROOT = "/kb-onizleme-yez9kh";
   const THEMES = [{"id":"lacivert","name":"Lacivert","favicon":"/kb-onizleme-yez9kh/assets/img/favicon-lacivert-20c843e791.svg"},{"id":"adacayi","name":"Adaçayı","favicon":"/kb-onizleme-yez9kh/assets/img/favicon-adacayi-2a9c348042.svg"},{"id":"nane","name":"Nane","favicon":"/kb-onizleme-yez9kh/assets/img/favicon-nane-08fb671616.svg"},{"id":"gokyuzu","name":"Gökyüzü","favicon":"/kb-onizleme-yez9kh/assets/img/favicon-gokyuzu-97de0eff91.svg"},{"id":"lavanta","name":"Lavanta","favicon":"/kb-onizleme-yez9kh/assets/img/favicon-lavanta-ba84d56489.svg"},{"id":"gul","name":"Gül","favicon":"/kb-onizleme-yez9kh/assets/img/favicon-gul-21d2182660.svg"},{"id":"seftali","name":"Şeftali","favicon":"/kb-onizleme-yez9kh/assets/img/favicon-seftali-e62ade4584.svg"},{"id":"limon","name":"Limon","favicon":"/kb-onizleme-yez9kh/assets/img/favicon-limon-c314766ece.svg"}];
@@ -99,12 +100,48 @@
     const type = status === 200 ? "application/json" : "application/problem+json";
     return Promise.resolve(new Response(JSON.stringify(body), { status, headers: { "Content-Type": type } }));
   }
+  // Canlı yayın: sayaç saati ve yayının durumunu sunucudan okur (api/canli-yayin/durum). Burada sunucu olmadığı
+  // için yanıt bu tarayıcıda, cihazın saatiyle üretilir; yayının saati ve durumu sayfadaki bilgiden alınır.
+  // Önizleme hazırlandıktan sonra yayın saati geçtiyse (yayının üzerinden 12 saat geçince yayın bitmiş sayılır)
+  // yayın her hafta aynı saatte yapılıyormuş gibi bir sonraki haftaya alınır; sayfadaki tarih de güncellenir.
+  // Bu betik sitenin betiğinden önce çalışır; sayaç sayfadaki bilgiyi bu düzeltmeden sonra okur.
+  const LIVE_API = "/api/canli-yayin/durum";
+  const LIVE_WEEK = 7 * 24 * 60 * 60 * 1000;
+  const LIVE_MAX = 12 * 60 * 60 * 1000;
+  const liveDate = new Intl.DateTimeFormat("tr-TR", { timeZone: "Europe/Istanbul", weekday: "long", day: "numeric", month: "long", year: "numeric" });
+  const liveTime = new Intl.DateTimeFormat("tr-TR", { timeZone: "Europe/Istanbul", hour: "2-digit", minute: "2-digit" });
+  for (const element of document.querySelectorAll("[data-live][data-live-starts]")) {
+    if (element.getAttribute("data-live-status") !== "planned") continue;
+    const original = element.getAttribute("data-live-starts");
+    let start = Date.parse(original);
+    if (!Number.isFinite(start) || Date.now() < start + LIVE_MAX) continue;
+    while (Date.now() >= start + LIVE_MAX) start += LIVE_WEEK;
+    const iso = new Date(start).toISOString();
+    const text = liveDate.format(start) + ", " + liveTime.format(start);
+    element.setAttribute("data-live-starts", iso);
+    for (const time of element.querySelectorAll("time[datetime]")) {
+      if (time.getAttribute("datetime") !== original) continue;
+      time.setAttribute("datetime", iso);
+      time.textContent = text;
+    }
+    for (const when of element.querySelectorAll(".live-clock__when")) when.textContent = text;
+  }
+  function liveStatus(url) {
+    const id = url.searchParams.get("yayin") || "";
+    const element = /^[1-9][0-9]{0,11}$/.test(id) ? document.querySelector('[data-live="' + id + '"]') : null;
+    const stream = element
+      ? { id: Number(id), status: element.getAttribute("data-live-status"), startsAt: element.getAttribute("data-live-starts") }
+      : null;
+    return jsonResponse({ now: Date.now(), stream }, 200);
+  }
+
   const realFetch = window.fetch.bind(window);
   window.fetch = (input, init) => {
     const method = String((init && init.method) || (input && input.method) || "GET").toUpperCase();
     const href = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
     const url = new URL(href, window.location.href);
     const path = url.pathname.startsWith(ROOT) ? url.pathname.slice(ROOT.length) : url.pathname;
+    if (method === "GET" && url.origin === window.location.origin && path === LIVE_API) return liveStatus(url);
     const match = VOTE_RE.exec(path);
     if (method !== "POST" || url.origin !== window.location.origin || !match) return realFetch(input, init);
     const id = match[1];
