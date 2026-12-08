@@ -8,6 +8,7 @@
     [/\/soru-sor\/?$/, "Soru bu kopyada gönderilmez. Gerçek sitede soru Kadir Hoca'ya iletilir ve öğrenciye bir takip bağlantısı verilir; soru cevaplanınca o bağlantıdan görülür."],
     [/\/iletisim\/?$/, "Mesaj bu kopyada gönderilmez. Gerçek sitede mesaj, yönetim panelindeki Mesajlar bölümüne düşer."],
     [/\/sorular\/?$/, "Arama bu kopyada çalışmaz. Gerçek sitede soru ve cevaplarda arama yapılır."],
+    [/\/sorular\/\d+\/oy\/?$/, "Oy bu kopyada kaydedilmez. Gerçek sitede oy sunucuya kaydedilir; herkes güncel sayıları ve beğenme oranını görür."],
     [/\/soru-takip\/?$/, "Takip bu kopyada çalışmaz. Gerçek sitede öğrenci, takip bağlantısıyla sorusunun durumunu ve cevabını görür."],
     [/\/yonetim(\/|$)/, "Bu bir önizleme: panel düğmeleri burada çalışmaz. Gerçek panelde bu işlem kaydedilir ve site hemen güncellenir."],
   ];
@@ -76,6 +77,65 @@
     if (typeof dialog.showModal === "function") dialog.showModal();
     else window.alert(message);
   }
+  // Soru oyları: sunucu olmadığı için oy bu tarayıcıda canlandırılır. Sitenin kendi betiği oyu fetch ile
+  // gönderir; burada o istek yakalanır ve sunucunun vereceği yanıtın aynısı üretilir. Sayılar, sayfadaki
+  // (önizlemenin hazırlandığı andaki) sayılara bu tarayıcıdaki oy eklenerek bulunur.
+  const VOTE_KEY = "kb-onizleme-oylar";
+  const VOTE_NOTE_KEY = "kb-onizleme-oy-notu";
+  const VOTE_RE = /^\/sorular\/(\d{1,12})\/oy$/;
+  function simulatedVotes() {
+    try {
+      const parsed = JSON.parse(window.localStorage.getItem(VOTE_KEY) || "{}");
+      return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
+    } catch {
+      return {};
+    }
+  }
+  function pageCount(id, value) {
+    const span = document.querySelector('form[data-votes="' + id + '"] button[name="oy"][value="' + value + '"] [data-vote-count]');
+    return Number(((span && span.textContent) || "").replace(/\D/g, "")) || 0;
+  }
+  function jsonResponse(body, status) {
+    const type = status === 200 ? "application/json" : "application/problem+json";
+    return Promise.resolve(new Response(JSON.stringify(body), { status, headers: { "Content-Type": type } }));
+  }
+  const realFetch = window.fetch.bind(window);
+  window.fetch = (input, init) => {
+    const method = String((init && init.method) || (input && input.method) || "GET").toUpperCase();
+    const href = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+    const url = new URL(href, window.location.href);
+    const path = url.pathname.startsWith(ROOT) ? url.pathname.slice(ROOT.length) : url.pathname;
+    const match = VOTE_RE.exec(path);
+    if (method !== "POST" || url.origin !== window.location.origin || !match) return realFetch(input, init);
+    const id = match[1];
+    const wanted = Number(new URLSearchParams(String((init && init.body) || "")).get("oy"));
+    if (wanted !== 1 && wanted !== -1 && wanted !== 0) {
+      return jsonResponse({ title: "Unprocessable Content", status: 422, detail: "Oy anlaşılamadı. Lütfen sayfayı yenileyip tekrar dene." }, 422);
+    }
+    const votes = simulatedVotes();
+    let entry = votes[id];
+    if (!entry || !Number.isSafeInteger(entry.l) || !Number.isSafeInteger(entry.d)) {
+      entry = { l: pageCount(id, "1"), d: pageCount(id, "-1"), v: 0, at: 0 };
+    }
+    let pageAt = 0;
+    for (const form of document.querySelectorAll("form[data-votes]")) {
+      pageAt = Math.max(pageAt, Number(form.getAttribute("data-votes-at")) || 0);
+    }
+    entry.v = wanted;
+    entry.at = Math.max(Date.now(), pageAt + 1, (Number(entry.at) || 0) + 1);
+    votes[id] = entry;
+    let noted = true;
+    try {
+      window.localStorage.setItem(VOTE_KEY, JSON.stringify(votes));
+      noted = window.localStorage.getItem(VOTE_NOTE_KEY) === "1";
+      window.localStorage.setItem(VOTE_NOTE_KEY, "1");
+    } catch {}
+    if (!noted) {
+      window.setTimeout(() => show("Bu önizleme kopyasında oylar yalnız sizin tarayıcınızda tutulur. Gerçek sitede oy sunucuya kaydedilir; herkes güncel sayıları ve beğenme oranını görür."), 0);
+    }
+    return jsonResponse({ mine: wanted, likes: entry.l + (wanted === 1 ? 1 : 0), dislikes: entry.d + (wanted === -1 ? 1 : 0), at: entry.at }, 200);
+  };
+
   window.addEventListener(
     "submit",
     (event) => {
