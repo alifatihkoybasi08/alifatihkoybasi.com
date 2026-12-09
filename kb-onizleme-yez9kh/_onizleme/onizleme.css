@@ -57,3 +57,4 @@
   cursor: pointer;
 }
 .onizleme-uyari button:focus-visible { outline: 3px solid var(--highlight, #c5dd37); outline-offset: 3px; }
+.chat .onizleme-sohbet { padding: 16px 20px; line-height: 1.5; }
